@@ -1,0 +1,41 @@
+import streamlit as st
+from llama_index.llms.ollama import Ollama
+from llama_index.core import VectorStoreIndex, SimpleDirectoryReader
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from llama_index.core import Settings
+
+# Set a local embedding model to avoid OpenAI API calls
+embed_model = HuggingFaceEmbedding(model_name="sentence-transformers/all-MiniLM-L6-v2")
+Settings.embed_model = embed_model
+
+# 🏠 App Title
+st.title("🧾 Legal Document Demystifier")
+
+# 📁 File Upload
+uploaded_files = st.file_uploader("Upload legal documents (PDF, TXT, DOCX)", accept_multiple_files=True)
+
+# 🧠 Load and Index Documents
+if uploaded_files:
+    with st.spinner("Reading and indexing documents..."):
+        # Save uploaded files to a temporary directory
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            for uploaded_file in uploaded_files:
+                file_path = os.path.join(temp_dir, uploaded_file.name)
+                with open(file_path, "wb") as f:
+                    f.write(uploaded_file.getbuffer())
+            # Load documents from the temp directory
+            documents = SimpleDirectoryReader(temp_dir).load_data()
+            llm = Ollama(model="mistral")
+            index = VectorStoreIndex.from_documents(documents, llm=llm)
+            query_engine = index.as_query_engine()
+
+        # ❓ Question Input
+        question = st.text_input("Ask a question about your legal documents")
+
+        if question:
+            with st.spinner("Generating response..."):
+                response = query_engine.query(question)
+                st.markdown("###
